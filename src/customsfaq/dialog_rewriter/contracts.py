@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,76 @@ class BondedClauseOverlapWarning:
 
 
 @dataclass(frozen=True)
+class BondedClauseLexiconCandidate:
+    """同一别名在查询时刻的一条词典释义（含生效时间窗与问句作业指向判定）。"""
+
+    cst_rule_id: str
+    cst_alias_key: str
+    cst_source_phrase: str
+    cst_canonical: str
+    cst_canonical_norm: str
+    cst_equiv_group: str
+    cst_rule_prio: int
+    cst_eff_start: str
+    cst_eff_end: str
+    cst_active_at: bool
+    cst_exclusion_reason: str = ""
+    cst_anchor_source: str = ""
+    cst_anchor_terms: Tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def cst_group_key(self) -> str:
+        return (self.cst_equiv_group or self.cst_canonical_norm or self.cst_rule_id).strip().lower()
+
+    def serialize_cst_candidate(self) -> Dict[str, Any]:
+        return {
+            "rule_id": self.cst_rule_id,
+            "alias": self.cst_source_phrase,
+            "alias_key": self.cst_alias_key,
+            "canonical_phrase": self.cst_canonical,
+            "canonical_norm": self.cst_canonical_norm,
+            "equiv_group": self.cst_equiv_group,
+            "operation_group": self.cst_group_key,
+            "priority": self.cst_rule_prio,
+            "eff_start": self.cst_eff_start,
+            "eff_end": self.cst_eff_end,
+            "active_at_query": self.cst_active_at,
+            "exclusion_reason": self.cst_exclusion_reason,
+            "anchor_source": self.cst_anchor_source,
+            "anchor_terms": list(self.cst_anchor_terms),
+        }
+
+
+@dataclass(frozen=True)
+class BondedClauseLexiconResolution:
+    """查询时刻词典解析结果：同一简称的全部释义、时间窗过滤与作业显式指向。"""
+
+    cst_at: str
+    cst_matched_aliases: Tuple[str, ...] = field(default_factory=tuple)
+    cst_candidates: Tuple[BondedClauseLexiconCandidate, ...] = field(default_factory=tuple)
+    cst_recall_terms: Tuple[str, ...] = field(default_factory=tuple)
+    cst_mode: str = "CST_LEXICON_NO_MATCH"
+    cst_anchored_group_keys: Tuple[str, ...] = field(default_factory=tuple)
+    cst_primary_rule_id: str = ""
+
+    def serialize_cst_resolution(self) -> Dict[str, Any]:
+        return {
+            "query_at": self.cst_at,
+            "resolution_mode": self.cst_mode,
+            "matched_aliases": list(self.cst_matched_aliases),
+            "anchored_operation_groups": list(self.cst_anchored_group_keys),
+            "primary_rule_id": self.cst_primary_rule_id,
+            "recall_canonical_terms": list(self.cst_recall_terms),
+            "candidates": [c.serialize_cst_candidate() for c in self.cst_candidates],
+            "excluded_definitions": [
+                c.serialize_cst_candidate()
+                for c in self.cst_candidates
+                if not c.cst_active_at
+            ],
+        }
+
+
+@dataclass(frozen=True)
 class BondedClauseParsedQuery:
     clause_query: str
     cst_norm_query: str
@@ -73,6 +143,7 @@ class BondedClauseParsedQuery:
     cst_equiv_map: Dict[str, Tuple[str, ...]] = field(default_factory=dict)
     cst_overlaps: Tuple[BondedClauseOverlapWarning, ...] = field(default_factory=tuple)
     cst_carryover: Tuple[str, ...] = field(default_factory=tuple)
+    cst_resolution: Optional[BondedClauseLexiconResolution] = None
 
     def serialize_cst_query(self) -> Dict[str, Any]:
         return {
@@ -85,4 +156,7 @@ class BondedClauseParsedQuery:
             "equivalence_classes": {k: list(v) for k, v in self.cst_equiv_map.items()},
             "overlaps": [ow.serialize_cst_overlap() for ow in self.cst_overlaps],
             "context_carryover": list(self.cst_carryover),
+            "lexicon_resolution": (
+                self.cst_resolution.serialize_cst_resolution() if self.cst_resolution else None
+            ),
         }

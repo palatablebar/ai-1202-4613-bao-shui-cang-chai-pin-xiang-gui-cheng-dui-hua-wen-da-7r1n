@@ -12,9 +12,11 @@ class BondedClauseRecallHit:
     cst_matched: Tuple[str, ...]
     cst_ch_note: str
     cst_tier: int = 0
+    cst_operation_group: str = ""
+    cst_guard_reason: str = ""
 
     def serialize_cst_hit(self) -> Dict[str, Any]:
-        return {
+        cst_out = {
             "clause_id": self.clause_id,
             "bm25_raw": round(self.cst_bm25, 6),
             "secondary_raw": round(self.cst_sec_raw, 6),
@@ -24,6 +26,11 @@ class BondedClauseRecallHit:
             "channel_note": self.cst_ch_note,
             "relaxation_tier": self.cst_tier,
         }
+        if self.cst_operation_group:
+            cst_out["operation_group"] = self.cst_operation_group
+        if self.cst_guard_reason:
+            cst_out["ranking_guard"] = self.cst_guard_reason
+        return cst_out
 
 
 @dataclass(frozen=True)

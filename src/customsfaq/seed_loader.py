@@ -84,7 +84,17 @@ def load_cst_baseline_seed(
 
         snapshot_items = []
         for row in payload.get("items", []):
+            # 种子行中的正文、租户与角色等业务字段没有独立列，需与暂存
+            # 校验（cst_validate_stage_rows）保持一致地落入 clause_meta，
+            # 否则检索分词、逐字引文偏移与租户角色强过滤都读不到正文。
             extra = dict(row.get("extra_meta", {}))
+            for cst_meta_key, cst_row_key in (
+                ("passage", "passage"),
+                ("tenant", "tenant"),
+                ("roles", "roles"),
+            ):
+                if cst_meta_key not in extra and row.get(cst_row_key) is not None:
+                    extra[cst_meta_key] = row[cst_row_key]
             tags = list(row.get("tags", []))
             conn.execute(
                 "INSERT OR REPLACE INTO cst_active_clauses "

@@ -35,6 +35,27 @@ PYTHONPATH=src python3 -m customsfaq demo-dirty
 PYTHONPATH=src python3 -m customsfaq serve --host 0.0.0.0 --port 18252
 ```
 
+## 简称歧义：同一仓库简称指向两项作业
+
+基线数据中简称 `拼箱掏箱单` 同时映射到 `保税仓拼箱分拨核注清单`（`CST-1301`，入区后**二十四小时**申报）与 `一般贸易散货出库单`（`CST-1307`，出库前**六小时**申报），另有 `Q-04` 释义 `保税仓跨境电商拼箱直提作业规程` 于 `2026-12-20` 才生效。
+
+```bash
+# 1) 问句写明作业：首条引文锁定该作业的时限条文，别的作业不会反超
+PYTHONPATH=src python3 -m customsfaq ask-customs \
+  --query "拼箱掏箱单 一般贸易散货出库 申报时限" \
+  --at "2026-12-02T10:00:00Z" --zone "洋山保税区" --user-id broker-01
+
+# 2) 只给简称、两释义都说得通且时限冲突：答复逐项说明各作业适用时限与逐字引文
+PYTHONPATH=src python3 -m customsfaq ask-customs \
+  --query "拼箱掏箱单 申报时限" \
+  --at "2026-12-02T10:00:00Z" --zone "洋山保税区" --user-id broker-01
+
+# 3) 查询时刻早于释义生效日：Q-04 被时间窗剔除，不进入召回
+#    把 --at 改为 2026-12-21T10:00:00Z 后 Q-04 与 CST-1309（十二小时）才进入答复
+```
+
+结构化结果见响应的 `disambiguation`（模式、冲突、分作业时限与引文）与 `query_analysis.lexicon_resolution`（含 `excluded_definitions`）；排序守卫轨迹见 `recall.relaxation_trace`。专项验收测试：`tests/test_lexicon_ambiguity.py`（13 个用例）。
+
 ## 运行测试
 
 ```bash

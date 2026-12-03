@@ -28,7 +28,10 @@
 - `GET /healthz` → `200 OK`：返回 WAL 模式、各表计数、四维世代与熔断状态。
 - `GET /routes` → `200 OK`：返回全部已注册路由清单。
 - `GET /api/v1/editions` → `200 OK`：返回当前四维世代号与有效 Schema。
-- `GET|POST /api/v1/answers` → `200 OK`：执行主查询，返回 `cited_passages`、词典解析、可见性决策、召回轨迹、遥测摘要及绑定世代的 `receipt`。
+- `GET|POST /api/v1/answers` → `200 OK`：执行主查询，返回 `cited_passages`、词典解析、可见性决策、召回轨迹、遥测摘要及绑定世代的 `receipt`。响应另含：
+  - `query_analysis.lexicon_resolution`：查询时刻词典解析，含同一简称的全部释义、`active_at_query`、`exclusion_reason`（`CST_RULE_FUTURE_EFFECTIVE` / `CST_RULE_EXPIRED`）、作业锚点 `anchor_source`（`query_text` / `dialog_history`）与 `resolution_mode`（`CST_LEXICON_NO_MATCH` / `UNIQUE` / `AMBIGUOUS` / `EXPLICIT_OPERATION` / `CONTEXT_ANCHORED`）；
+  - `disambiguation`：引文按作业分组后的结构化歧义说明，含 `conflict` / `conflict_type`（`deadline_mismatch`）、各作业 `operations[].deadline`（中文数字与时单位归一化）、`candidates[].cited_clause_ids`、`excluded_definitions` 与合成 `answer_text`；
+  - `recall` 为作业守卫重排后的有序命中（含 `operation_group`、`ranking_guard` 与 `cst:operation_anchor_pin:<group>` / `cst:ambiguous_operation_diversity_order` 轨迹），`recall_raw_rrf` 保留 M4 原始 RRF 顺序。
 - `POST /api/v1/lexicon` → `200 OK` / `400 Bad Request`：写入或更新词典规则并递增 `lexicon` 世代。
 - `POST /api/v1/catalog/stage` → `200 OK`：校验待发布批次，合法行写入暂存表，非法行原样返回至 `rejected`。
 - `POST /api/v1/catalog/publish` → `200 OK` / `409 Conflict`：校验 `expected_generation` 乐观锁后签发新世代。
@@ -44,3 +47,19 @@
 - `python3 -m customsfaq ask-customs --query "..." [--at ...] [--zone ...]`：执行单次查询并输出结构化 JSON。
 - `python3 -m customsfaq demo-dirty`：一键演示脏查询退化、零结果轨迹与坏行隔离。
 - `python3 -m customsfaq stage / publish / restore / verify-receipt / feedback`：直接从终端验证目录发布、回滚与回执防漂移。
+
+## 5. 仓库简称多作业歧义治理契约
+
+基线种子以简称 `拼箱掏箱单` 构造完整歧义场景，查询时刻统一为 `2026-12-02T10:00:00Z`：
+
+| 词典规则 | 指向作业（规范名） | 分组 | 生效窗 | 对应时限条文 | 处置时限 |
+| --- | --- | --- | --- | --- | --- |
+| `Q-01` | 保税仓拼箱分拨核注清单 | `cus-lcl` | 2026-01-01 ~ 2027-01-01 | `CST-1301` | 入区后二十四小时内电子申报 |
+| `Q-02` | 一般贸易散货出库单 | `cus-bulk` | 2026-01-01 ~ 2027-01-01 | `CST-1307` | 出库前六小时内电子申报 |
+| `Q-04` | 保税仓跨境电商拼箱直提作业规程 | `cus-crossborder` | 2026-12-20 ~ 2027-03-01（查询时刻尚未生效） | `CST-1309`（条文窗同为 2026-12-20 起） | 运抵前十二小时内清单申报 |
+
+验收规则：
+
+1. **显式作业锚点优先**：问句（或最近 3 轮历史中的规范名完整出现 / 作业独有二字片语命中 ≥2）写明作业时，`resolution_mode=CST_LEXICON_EXPLICIT_OPERATION`（历史锚点为 `CST_LEXICON_CONTEXT_ANCHORED`），守卫把锚定分组整体前置并按时限意图精排，`cited_passages[0]` 必须属于该作业；同构作业名的共有片语不参与锚定。
+2. **查询时刻时间窗硬过滤**：`at < eff_start` 的释义进入 `excluded_definitions` 且原因为 `CST_RULE_FUTURE_EFFECTIVE`，其规范名不进入 `expanded_terms`、其作业条文不进入引文；`at == eff_start` 生效、`at == eff_end` 释放（左闭右开）。
+3. **歧义冲突分作业答复**：无锚点且 ≥2 个有效作业分组各有授权引文、时限归一化键不同（如 `hour:24` 与 `hour:6`）时，`disambiguation.conflict=true`、`conflict_type=deadline_mismatch`，`grounded_answer` 逐条给出“作业规范名 + 适用时限 + `[clause_id]` 逐字引文”，并提示审单员按实际作业选择，不得二选一静默落条。

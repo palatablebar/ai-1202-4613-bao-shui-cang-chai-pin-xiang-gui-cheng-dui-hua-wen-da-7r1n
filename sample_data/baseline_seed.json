@@ -29,6 +29,15 @@
       "equiv_group": "cus-seal",
       "eff_start": "2026-01-01T00:00:00Z",
       "eff_end": "2027-01-01T00:00:00Z"
+    },
+    {
+      "rule_id": "Q-04",
+      "source": "拼箱掏箱单",
+      "canonical": "保税仓跨境电商拼箱直提作业规程",
+      "priority": 99,
+      "equiv_group": "cus-crossborder",
+      "eff_start": "2026-12-20T00:00:00Z",
+      "eff_end": "2027-03-01T00:00:00Z"
     }
   ],
   "items": [
@@ -148,6 +157,64 @@
       "passage": "跨保税区转关分拨货物须核验电子关锁施封记录并与核注清单毛重逐项一致。",
       "window_start": "2026-01-01T00:00:00Z",
       "window_end": "2027-06-01T00:00:00Z"
+    },
+    {
+      "item_id": "CST-1307",
+      "title": "一般贸易散货出库单 出库申报时限条款",
+      "zone": "洋山保税区",
+      "code": "CUS-BULK-07",
+      "tags": [
+        "一般贸易散货出库单",
+        "散货出库",
+        "申报时限",
+        "审单"
+      ],
+      "base_metric": 0.95,
+      "base_score": 0.92,
+      "exposure_pos": 1,
+      "is_new": false,
+      "tenant": "customs_broker",
+      "roles": [
+        "clerk",
+        "auditor",
+        "supervisor"
+      ],
+      "passage": "一般贸易散货出库单须在货物实际出库前六小时内完成电子申报并取得海关放行指令，未经申报放行的散货不得出库。",
+      "window_start": "2026-01-01T00:00:00Z",
+      "window_end": "2027-06-01T00:00:00Z",
+      "extra_meta": {
+        "operation_group": "cus-bulk",
+        "operation_label": "一般贸易散货出库作业"
+      }
+    },
+    {
+      "item_id": "CST-1309",
+      "title": "保税仓跨境电商拼箱直提作业规程 直提申报时限条款",
+      "zone": "洋山保税区",
+      "code": "CUS-CB-09",
+      "tags": [
+        "保税仓跨境电商拼箱直提作业规程",
+        "跨境电商",
+        "拼箱直提",
+        "申报时限"
+      ],
+      "base_metric": 0.94,
+      "base_score": 0.9,
+      "exposure_pos": 1,
+      "is_new": true,
+      "tenant": "customs_broker",
+      "roles": [
+        "clerk",
+        "auditor",
+        "supervisor"
+      ],
+      "passage": "跨境电商拼箱直提货物须在运抵保税仓前十二小时内完成清单申报，经卡口核放后方可直提离区。",
+      "window_start": "2026-12-20T00:00:00Z",
+      "window_end": "2027-06-01T00:00:00Z",
+      "extra_meta": {
+        "operation_group": "cus-crossborder",
+        "operation_label": "跨境电商拼箱直提作业"
+      }
     }
   ],
   "restrictions": [

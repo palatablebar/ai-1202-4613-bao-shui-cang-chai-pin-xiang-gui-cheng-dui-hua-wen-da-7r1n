@@ -2,12 +2,15 @@ import sqlite3
 from typing import Any, Dict, List, Optional, Sequence
 
 from customsfaq.dialog_rewriter.contracts import BondedClauseParsedQuery, BondedClauseTermRule
+from customsfaq.dialog_rewriter.ambiguity import (
+    cst_build_anchor_primary_map,
+    cst_resolve_lexicon,
+)
 from customsfaq.dialog_rewriter.turn_resolver import (
     cst_build_equivalence_classes,
     cst_detect_rule_overlaps,
     cst_merge_dialog_context,
     cst_rewrite_with_spans,
-    cst_select_best_rules,
 )
 
 
@@ -83,12 +86,22 @@ class BondedClauseLexiconService:
         cst_history: Optional[Sequence[str]] = None,
     ) -> BondedClauseParsedQuery:
         cst_rules = self.list_cst_rules()
-        cst_amap = cst_select_best_rules(cst_rules, cst_at)
+        # 查询时刻词典解析：时间窗过滤 + 简称多释义 + 问句作业锚点。
+        cst_resolution = cst_resolve_lexicon(cst_rules, clause_query, cst_at, cst_history)
+        # 字符区间改写仍每条命中别名选一个首选释义；若问句显式写明作业，
+        # 首选释义切换到被锚定的作业规则，保证改写轨迹与召回指向一致。
+        cst_amap = cst_build_anchor_primary_map(cst_rules, cst_resolution)
         cst_ntxt, cst_rtxt, cst_sp, cst_exp = cst_rewrite_with_spans(clause_query, cst_amap)
         cst_carry = cst_merge_dialog_context(cst_exp, list(cst_history or ()))
         for cst_ct in cst_carry:
             if cst_ct not in cst_exp:
                 cst_exp.append(cst_ct)
+        # 同一简称下查询时刻仍有效的全部释义规范名均进入召回扩展词，
+        # 使“两种释义都说得通”时两项作业的条文都能被召回；晚于查询
+        # 时刻生效的释义已在解析阶段被剔除，不会出现在这里。
+        for cst_rt in cst_resolution.cst_recall_terms:
+            if cst_rt and cst_rt not in cst_exp:
+                cst_exp.append(cst_rt)
         cst_eq = cst_build_equivalence_classes(cst_rules)
         cst_ovs = cst_detect_rule_overlaps(cst_rules)
         return BondedClauseParsedQuery(
@@ -101,4 +114,5 @@ class BondedClauseLexiconService:
             cst_equiv_map=cst_eq,
             cst_overlaps=tuple(cst_ovs),
             cst_carryover=cst_carry,
+            cst_resolution=cst_resolution,
         )

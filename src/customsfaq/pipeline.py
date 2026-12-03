@@ -11,8 +11,10 @@ from customsfaq.dialog_rewriter.service import BondedClauseLexiconService
 from customsfaq.clause_corpus.service import BondedClauseCatalogConflictError, BondedClauseCatalogService
 from customsfaq.clearance_acl.service import BondedClauseRestrictionService
 from customsfaq.passage_retriever.service import BondedClauseRecallService
+from customsfaq.passage_retriever.operation_guard import cst_apply_operation_guard
 from customsfaq.doc_freshness.service import BondedClauseTelemetryService
 from customsfaq.grounded_synthesizer.service import BondedClauseRankerService
+from customsfaq.grounded_synthesizer.operation_answer import cst_build_operation_answer
 from customsfaq.session_ledger.service import BondedClauseAuditService, BondedClauseStaleReceiptError
 
 
@@ -79,9 +81,16 @@ class CustomsQaPipeline:
                 visibility,
                 zone,
             )
+            # 作业感知排序保护：问句显式写明作业时锁定该作业首条引文，
+            # 歧义且处置冲突时保留多作业代表候选供分作业答复。
+            guarded_recall = cst_apply_operation_guard(
+                recall_res,
+                parsed.cst_resolution,
+                items,
+            )
             bundle = self.cst_telemetry.resolve_cst_bundle(items, at)
             plan = self.cst_ranker.rank_cst_candidates(
-                recall_res,
+                guarded_recall,
                 items,
                 bundle,
                 limit,
@@ -99,6 +108,14 @@ class CustomsQaPipeline:
                 export_receipt_path,
             )
             plan_data = plan.serialize_cst_plan()
+            operation_answer = cst_build_operation_answer(
+                parsed.cst_resolution,
+                plan.cst_entries,
+                items,
+                at,
+            )
+            if operation_answer.cst_answer_text:
+                plan_data["grounded_answer"] = operation_answer.cst_answer_text
             return {
                 "service": "customsfaq",
                 "evaluated_at": at,
@@ -109,9 +126,12 @@ class CustomsQaPipeline:
                 "breaker_tripped": plan_data["breaker_tripped"],
                 "breaker_reason": plan_data["breaker_reason"],
                 "grounded_answer": plan_data["grounded_answer"],
+                "disambiguation": operation_answer.serialize_cst_operation_answer(),
+                "lexicon_resolution": operation_answer.serialize_cst_operation_answer(),
                 "query_analysis": parsed.serialize_cst_query(),
                 "visibility": visibility.serialize_cst_visibility(),
-                "recall": recall_res.serialize_cst_recall(),
+                "recall": guarded_recall.serialize_cst_recall(),
+                "recall_raw_rrf": recall_res.serialize_cst_recall(),
                 "telemetry": bundle.serialize_cst_bundle(),
                 "receipt": slip.serialize_cst_receipt(),
             }
